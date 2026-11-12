@@ -1,0 +1,22 @@
+# Chaque lundi : le schéma de production a-t-il changé depuis la copie du SDK ?
+name: Dérive de l'API
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: uv run python scripts/generate.py --url https://api.sendeo.io/v1/openapi.json
+      - name: Écart avec la copie du dépôt
+        run: |
+          if ! git diff --exit-code -- openapi.json src/sendeo/types/_generated.py; then
+            echo "::error::L'API a changé : régénérer les modèles et adapter le SDK."
+            exit 1
+          fi

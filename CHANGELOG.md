@@ -1,0 +1,9 @@
+# Changelog
+
+## 0.1.0
+
+Première version : toutes les opérations de l'API `/v1` (emails transactionnels, validation
+d'adresses, messages, contacts et import CSV, listes, templates, campagnes, statistiques,
+événements, webhooks), clients synchrone et asynchrone, nouvel essai automatique (429, 5xx,
+réseau) avec clé d'idempotence, pagination automatique et vérification des signatures de
+webhooks.

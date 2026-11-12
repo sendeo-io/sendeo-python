@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy src
+      - run: uv run python scripts/generate.py --check
+
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+        resolution: [highest]
+        include:
+          # Versions minimales déclarées dans pyproject.toml (httpx, pydantic).
+          - python: "3.9"
+            resolution: lowest-direct
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: >
+          uv run --isolated --no-project --python ${{ matrix.python }}
+          --resolution ${{ matrix.resolution }}
+          --with . --with "pytest>=8" --with "pytest-asyncio>=0.24" --with "respx>=0.21"
+          pytest
