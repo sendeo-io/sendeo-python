@@ -61,7 +61,8 @@ Le contenu d'une pièce jointe peut être donné en octets : le SDK l'encode en 
 | `client.contacts` | `list`, `create`, `get`, `update`, `delete`, `import_csv`, `get_import` |
 | `client.lists` | `list`, `create`, `update`, `delete` |
 | `client.templates` | `list`, `create`, `get`, `update` |
-| `client.campaigns` | `list`, `create`, `get`, `update`, `send` |
+| `client.campaigns` | `list`, `create`, `get`, `update`, `send`, `create_and_send` |
+| `client.campaigns.recipients` | `list`, `get` |
 | `client.stats` | `get` |
 | `client.events` | `track` |
 | `client.webhooks` | `list`, `create`, `update`, `delete` |
@@ -81,9 +82,51 @@ print(client.contacts.get_import(job.id).status)
 Dans un `update`, seuls les arguments donnés sont envoyés ; `None` efface une valeur facultative
 (par exemple `reply_to=None` sur une campagne).
 
+## Campagne en un appel
+
+Depuis votre application, `create_and_send` crée ou met à jour les contacts, une liste à leur nom
+et la campagne, puis la lance : tout est créé, ou rien. La réponse associe chaque destinataire à
+son `recipient_id`, ou à la raison de son refus, par son email et votre `custom_id`, jamais par
+une position.
+
+```python
+result = client.campaigns.create_and_send(
+    "Soldes d'hiver",
+    from_="Boutique <news@boutique.fr>",
+    subject="-20 % sur tout le site",
+    html=html,  # doit contenir {{ unsubscribe_url }}
+    recipients=[
+        {"email": "jeanne@example.com", "first_name": "Jeanne", "custom_id": "client-81"},
+        {"email": "paul@example.com", "custom_id": "client-82"},
+    ],
+    custom_id="soldes-2027",
+    idempotency_key="soldes-2027",
+)
+for recipient in result.recipients:
+    print(recipient.custom_id, recipient.result, recipient.recipient_id or recipient.reason)
+```
+
+`idempotency_key` est obligatoire : rejoué avec la même clé pendant 24 h (après un plantage de votre
+application, par exemple), l'appel renvoie la première réponse sans rien envoyer de plus.
+
+L'état de chaque destinataire (envoyé, ouvert, cliqué, bounce, désinscrit…) se relit en masse, jusqu'à
+1 000 par page. Pour une synchronisation, ne demandez que les changements depuis la dernière lecture,
+moins une minute :
+
+```python
+from datetime import timedelta
+
+for recipient in client.campaigns.recipients.list(
+    result.campaign_id, updated_since=last_sync - timedelta(minutes=1), limit=1000
+):
+    save(recipient.custom_id, recipient.status, recipient.updated_at)
+
+detail = client.campaigns.recipients.get(result.campaign_id, recipient_id)  # avec sa chronologie
+```
+
 ## Pagination
 
-`messages.list`, `contacts.list` et `campaigns.list` renvoient une page. Itérer dessus parcourt tous
+`messages.list`, `contacts.list`, `campaigns.list` et `campaigns.recipients.list` renvoient une page. Itérer dessus parcourt tous
 les éléments, en demandant les pages suivantes au fil de l'eau :
 
 ```python
@@ -156,7 +199,8 @@ le même email. Donnez la vôtre pour rendre l'opération sûre d'un appel à l'
 client.send(..., idempotency_key=f"commande-{commande.id}")
 ```
 
-Le lancement d'une campagne (`campaigns.send`) et l'import CSV ne sont jamais réessayés.
+Le lancement d'une campagne existante (`campaigns.send`) et l'import CSV ne sont jamais réessayés.
+`campaigns.create_and_send` l'est, avec la clé que vous donnez.
 
 ```python
 client = Sendeo(timeout=10, max_retries=5)

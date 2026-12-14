@@ -1,19 +1,30 @@
-"""Campagnes : `/v1/campaigns` et leur envoi."""
+"""Campagnes : `/v1/campaigns`, leur envoi et l'état de leurs destinataires."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import datetime
-from typing import Any, Optional, Union
+from typing import TYPE_CHECKING, Any, Optional, Union
 from uuid import UUID
 
 from sendeo._base import NOT_GIVEN, NotGivenOr, Request, body
 from sendeo._pagination import AsyncPage, AsyncPaginator, PageData, SyncPage
 from sendeo.resources._resource import AsyncResource, SyncResource, path_param
-from sendeo.types import AbTestIn, CampaignOut, CampaignStatus
+from sendeo.resources.campaign_recipients import AsyncCampaignRecipients, CampaignRecipients
+from sendeo.types import (
+    AbTestIn,
+    CampaignOut,
+    CampaignRecipientIn,
+    CampaignSendResponse,
+    CampaignStatus,
+)
+
+if TYPE_CHECKING:
+    from sendeo._client import AsyncSendeo, Sendeo
 
 Ids = Sequence[Union[str, UUID]]
 AbTest = Union[AbTestIn, Mapping[str, Any]]
+CampaignRecipient = Union[CampaignRecipientIn, Mapping[str, Any]]
 
 
 def _ids(value: Any) -> Any:
@@ -70,7 +81,23 @@ def _send(
     )
 
 
+def _create_and_send(fields: dict[str, Any], idempotency_key: str) -> Request[CampaignSendResponse]:
+    fields["recipients"] = list(fields["recipients"])
+    return Request(
+        "POST",
+        "/v1/campaigns/send",
+        cast=CampaignSendResponse,
+        json={k: v for k, v in fields.items() if v is not None},
+        idempotent_post=True,
+        idempotency_key=idempotency_key,
+    )
+
+
 class Campaigns(SyncResource):
+    def __init__(self, client: Sendeo) -> None:
+        super().__init__(client)
+        self.recipients = CampaignRecipients(client)
+
     def list(
         self,
         *,
@@ -168,8 +195,48 @@ class Campaigns(SyncResource):
         Jamais rejouée automatiquement en cas d'erreur réseau : vérifiez son statut avec `get`."""
         return self._client.request(_send(campaign_id, scheduled_at, send_time_optimization))
 
+    def create_and_send(
+        self,
+        name: str,
+        *,
+        from_: str,
+        subject: str,
+        recipients: Sequence[CampaignRecipient],
+        idempotency_key: str,
+        html: Optional[str] = None,
+        template_id: Union[str, UUID, None] = None,
+        preheader: Optional[str] = None,
+        reply_to: Optional[str] = None,
+        tracking: Optional[bool] = None,
+        custom_id: Optional[str] = None,
+    ) -> CampaignSendResponse:
+        """Crée ou met à jour les contacts, une liste à leur nom et la campagne, puis la lance, en
+        un seul appel : tout est créé, ou rien. De 1 à 10 000 destinataires.
+
+        `idempotency_key` est obligatoire et vous appartient (ex. `"campagne-42"`) : rejoué avec la
+        même clé pendant 24 h, l'appel renvoie la première réponse sans rien envoyer de plus.
+        La réponse donne, dans l'ordre de `recipients`, le `recipient_id` de chaque destinataire
+        accepté ou la raison de son refus ; suivez ensuite leur état avec `recipients.list`."""
+        fields = {
+            "name": name,
+            "from": from_,
+            "subject": subject,
+            "recipients": recipients,
+            "html": html,
+            "template_id": template_id,
+            "preheader": preheader,
+            "reply_to": reply_to,
+            "tracking": tracking,
+            "custom_id": custom_id,
+        }
+        return self._client.request(_create_and_send(fields, idempotency_key))
+
 
 class AsyncCampaigns(AsyncResource):
+    def __init__(self, client: AsyncSendeo) -> None:
+        super().__init__(client)
+        self.recipients = AsyncCampaignRecipients(client)
+
     def list(
         self,
         *,
@@ -264,3 +331,33 @@ class AsyncCampaigns(AsyncResource):
     ) -> CampaignOut:
         """Voir `Campaigns.send`."""
         return await self._client.request(_send(campaign_id, scheduled_at, send_time_optimization))
+
+    async def create_and_send(
+        self,
+        name: str,
+        *,
+        from_: str,
+        subject: str,
+        recipients: Sequence[CampaignRecipient],
+        idempotency_key: str,
+        html: Optional[str] = None,
+        template_id: Union[str, UUID, None] = None,
+        preheader: Optional[str] = None,
+        reply_to: Optional[str] = None,
+        tracking: Optional[bool] = None,
+        custom_id: Optional[str] = None,
+    ) -> CampaignSendResponse:
+        """Voir `Campaigns.create_and_send`."""
+        fields = {
+            "name": name,
+            "from": from_,
+            "subject": subject,
+            "recipients": recipients,
+            "html": html,
+            "template_id": template_id,
+            "preheader": preheader,
+            "reply_to": reply_to,
+            "tracking": tracking,
+            "custom_id": custom_id,
+        }
+        return await self._client.request(_create_and_send(fields, idempotency_key))

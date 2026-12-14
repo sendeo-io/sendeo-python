@@ -179,6 +179,29 @@ def test_cle_d_idempotence_fournie(client: Sendeo) -> None:
 
 
 @respx.mock
+def test_campagne_en_un_appel_rejouee_avec_la_cle_fournie(client: Sendeo) -> None:
+    """La clé de l'appelant, et non une clé générée, est rejouée : la relancer plus tard avec la
+    même clé ne renvoie rien en double."""
+    route = respx.post(f"{BASE_URL}/v1/campaigns/send").mock(
+        side_effect=[
+            httpx.Response(503, json={"detail": "Erreur"}),
+            httpx.Response(202, json=example("send_campaign_in_one_call")),
+        ]
+    )
+    result = client.campaigns.create_and_send(
+        "Soldes",
+        from_="news@boutique.fr",
+        subject="Soldes !",
+        html="{{ unsubscribe_url }}",
+        recipients=[sendeo.types.CampaignRecipientIn(email="a@example.com", custom_id="u-1")],
+        idempotency_key="campagne-42",
+    )
+    keys = [call.request.headers["Idempotency-Key"] for call in route.calls]
+    assert keys == ["campagne-42", "campagne-42"]
+    assert result.recipients[0].recipient_id is not None
+
+
+@respx.mock
 def test_post_sans_idempotence_jamais_rejoue(client: Sendeo) -> None:
     """Lancer une campagne deux fois l'enverrait deux fois : pas de nouvel essai."""
     route = respx.post(f"{BASE_URL}/v1/campaigns/c1/send").respond(503, json={"detail": "x"})
