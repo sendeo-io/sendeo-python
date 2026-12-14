@@ -131,6 +131,169 @@ class CampaignOut(BaseModel):
     stats: DeliveryStatsOut
 
 
+class CampaignRecipientDetailOut(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    id: Annotated[UUID, Field(title="Id")]
+    """
+    Identifiant du destinataire (`recipient_id`).
+    """
+    email: Annotated[str, Field(title="Email")]
+    custom_id: Annotated[Optional[str], Field(title="Custom Id")]
+    contact_id: Annotated[Optional[UUID], Field(title="Contact Id")]
+    status: Union[
+        Literal[
+            "queued",
+            "sent",
+            "delivered",
+            "opened",
+            "clicked",
+            "bounced",
+            "complained",
+            "failed",
+        ],
+        str,
+    ]
+    error: Annotated[Optional[str], Field(title="Error")]
+    """
+    Raison d'un échec ou d'un bounce.
+    """
+    sent_at: Annotated[Optional[datetime], Field(title="Sent At")]
+    opened_at: Annotated[Optional[datetime], Field(title="Opened At")]
+    """
+    Première ouverture mesurée.
+    """
+    clicked_at: Annotated[Optional[datetime], Field(title="Clicked At")]
+    """
+    Premier clic.
+    """
+    unsubscribed_at: Annotated[Optional[datetime], Field(title="Unsubscribed At")]
+    """
+    Désinscription depuis cet email.
+    """
+    updated_at: Annotated[datetime, Field(title="Updated At")]
+    """
+    Dernier changement : sert à `updated_since`.
+    """
+    events: Annotated[List[MessageEventOut], Field(title="Events")]
+    """
+    Chronologie, du plus ancien au plus récent.
+    """
+
+
+class CampaignRecipientIn(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    email: Annotated[str, Field(max_length=320, min_length=1, title="Email")]
+    """
+    Adresse du destinataire.
+    """
+    first_name: Annotated[Optional[str], Field(max_length=100, title="First Name")] = ""
+    """
+    Prénom.
+    """
+    last_name: Annotated[Optional[str], Field(max_length=100, title="Last Name")] = ""
+    """
+    Nom.
+    """
+    attributes: Annotated[
+        Optional[Dict[str, Optional[Union[str, int, float, bool]]]],
+        Field(title="Attributes"),
+    ] = None
+    """
+    Champs personnalisés déclarés dans votre compte, lus par `{{ contact.cle }}`.
+    """
+    custom_id: Annotated[
+        Optional[str], Field(max_length=255, min_length=1, title="Custom Id")
+    ] = None
+    """
+    Votre identifiant pour ce destinataire (unique dans la campagne) : renvoyé dans la réponse, dans l'état des destinataires et dans les webhooks.
+    """
+
+
+class CampaignRecipientOut(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    id: Annotated[UUID, Field(title="Id")]
+    """
+    Identifiant du destinataire (`recipient_id`).
+    """
+    email: Annotated[str, Field(title="Email")]
+    custom_id: Annotated[Optional[str], Field(title="Custom Id")]
+    contact_id: Annotated[Optional[UUID], Field(title="Contact Id")]
+    status: Union[
+        Literal[
+            "queued",
+            "sent",
+            "delivered",
+            "opened",
+            "clicked",
+            "bounced",
+            "complained",
+            "failed",
+        ],
+        str,
+    ]
+    error: Annotated[Optional[str], Field(title="Error")]
+    """
+    Raison d'un échec ou d'un bounce.
+    """
+    sent_at: Annotated[Optional[datetime], Field(title="Sent At")]
+    opened_at: Annotated[Optional[datetime], Field(title="Opened At")]
+    """
+    Première ouverture mesurée.
+    """
+    clicked_at: Annotated[Optional[datetime], Field(title="Clicked At")]
+    """
+    Premier clic.
+    """
+    unsubscribed_at: Annotated[Optional[datetime], Field(title="Unsubscribed At")]
+    """
+    Désinscription depuis cet email.
+    """
+    updated_at: Annotated[datetime, Field(title="Updated At")]
+    """
+    Dernier changement : sert à `updated_since`.
+    """
+
+
+class CampaignSendResponse(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    campaign_id: Annotated[UUID, Field(title="Campaign Id")]
+    custom_id: Annotated[Optional[str], Field(title="Custom Id")]
+    status: Union[
+        Literal[
+            "draft", "scheduled", "sending", "paused", "sent", "cancelled", "failed"
+        ],
+        str,
+    ]
+    list_id: Annotated[UUID, Field(title="List Id")]
+    """
+    Liste créée pour la campagne, visible dans le compte.
+    """
+    accepted: Annotated[int, Field(title="Accepted")]
+    """
+    Destinataires qui recevront la campagne.
+    """
+    rejected: Annotated[int, Field(title="Rejected")]
+    """
+    Destinataires écartés ; `accepted + rejected` = envoyés.
+    """
+    recipients: Annotated[List[RecipientResultOut], Field(title="Recipients")]
+    """
+    Un résultat par destinataire de la requête, dans le même ordre.
+    """
+
+
 class ContactListOut(BaseModel):
     model_config = ConfigDict(
         extra="allow",
@@ -194,6 +357,7 @@ class DeliveryStatsOut(BaseModel):
     delivered: Annotated[int, Field(title="Delivered")]
     measured: Annotated[int, Field(title="Measured")]
     opened: Annotated[int, Field(title="Opened")]
+    anonymous_opened: Annotated[Optional[int], Field(title="Anonymous Opened")] = 0
     clicked: Annotated[int, Field(title="Clicked")]
     bounced: Annotated[int, Field(title="Bounced")]
     complained: Annotated[int, Field(title="Complained")]
@@ -403,6 +567,44 @@ class RecipientIn(BaseModel):
     """
 
 
+class RecipientResultOut(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+    )
+    email: Annotated[str, Field(title="Email")]
+    """
+    Adresse telle que reçue.
+    """
+    custom_id: Annotated[Optional[str], Field(title="Custom Id")]
+    result: Annotated[Literal["accepted", "rejected"], Field(title="Result")]
+    """
+    `accepted` : un message est créé ; `rejected` : rien ne sera envoyé.
+    """
+    recipient_id: Annotated[Optional[UUID], Field(title="Recipient Id")]
+    """
+    Identifiant du destinataire dans la campagne ; nul s'il est écarté.
+    """
+    reason: Optional[
+        Union[
+            Literal[
+                "invalid_email",
+                "duplicate",
+                "disposable",
+                "suppressed",
+                "unsubscribed",
+                "bounced",
+                "complained",
+                "inactive",
+            ],
+            str,
+        ]
+    ]
+    """
+    Pourquoi l'adresse est écartée : `invalid_email`, `duplicate` (déjà plus haut dans la requête), `disposable`, `suppressed` (liste de suppression), `unsubscribed`, `bounced`, `complained`, `inactive` (contact inactif que votre organisation exclut).
+    """
+
+
 class RefOut(BaseModel):
     model_config = ConfigDict(
         extra="allow",
@@ -539,6 +741,7 @@ class VariantOut(BaseModel):
     sent: Annotated[int, Field(title="Sent")]
     measured: Annotated[int, Field(title="Measured")]
     opened: Annotated[int, Field(title="Opened")]
+    anonymous_opened: Annotated[Optional[int], Field(title="Anonymous Opened")] = 0
     clicked: Annotated[int, Field(title="Clicked")]
 
 
@@ -638,6 +841,7 @@ MessageKind = Literal["campaign", "transactional", "automation"]
 MessageStatus = Literal["queued", "sent", "delivered", "bounced", "complained", "failed"]
 OpenTrackingConsent = Literal["unknown", "granted", "denied"]
 RecipientStatus = Literal["queued", "sent", "delivered", "opened", "clicked", "bounced", "complained", "failed"]
+RejectionReason = Literal["invalid_email", "duplicate", "disposable", "suppressed", "unsubscribed", "bounced", "complained", "inactive"]
 TemplateEditor = Literal["builder", "code"]
 ValidationReason = Literal["ok", "syntax", "no_mx", "disposable", "role", "catch_all", "mailbox_not_found"]
 ValidationVerdict = Literal["valid", "risky", "invalid"]
@@ -652,6 +856,10 @@ __all__ = [
     "AttachmentIn",
     "BreakdownOut",
     "CampaignOut",
+    "CampaignRecipientDetailOut",
+    "CampaignRecipientIn",
+    "CampaignRecipientOut",
+    "CampaignSendResponse",
     "CampaignStatus",
     "ContactListOut",
     "ContactOut",
@@ -672,8 +880,10 @@ __all__ = [
     "MessageStatus",
     "OpenTrackingConsent",
     "RecipientIn",
+    "RecipientResultOut",
     "RecipientStatus",
     "RefOut",
+    "RejectionReason",
     "SendResponse",
     "SentMessageOut",
     "ShareOut",

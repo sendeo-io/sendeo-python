@@ -18,6 +18,7 @@ from sendeo import NOT_GIVEN, AsyncPage, AsyncSendeo, Sendeo, SyncPage
 from tests.conftest import BASE_URL, example, operations
 
 CID = "0b7a5b00-0000-4000-8000-000000000001"
+RID = "0b7a5b00-0000-4000-8000-000000000002"
 
 
 @dataclass
@@ -139,6 +140,41 @@ CASES: dict[str, Case] = {
         ),
         f"/v1/campaigns/{CID}/send",
         json={"scheduled_at": "2026-12-01T09:00:00Z"},
+    ),
+    "send_campaign_in_one_call": Case(
+        lambda c: c.campaigns.create_and_send(
+            "Soldes",
+            from_="Boutique <news@boutique.fr>",
+            subject="Soldes !",
+            html="<p>-20 %</p><a href='{{ unsubscribe_url }}'>Désinscription</a>",
+            recipients=[{"email": "a@example.com", "custom_id": "u-1"}],
+            custom_id="campagne-42",
+            idempotency_key="campagne-42",
+        ),
+        "/v1/campaigns/send",
+        json={
+            "name": "Soldes",
+            "from": "Boutique <news@boutique.fr>",
+            "subject": "Soldes !",
+            "html": "<p>-20 %</p><a href='{{ unsubscribe_url }}'>Désinscription</a>",
+            "recipients": [{"email": "a@example.com", "custom_id": "u-1"}],
+            "custom_id": "campagne-42",
+        },
+        idempotent=True,
+    ),
+    "list_campaign_recipients": Case(
+        lambda c: c.campaigns.recipients.list(
+            CID,
+            status="opened",
+            updated_since=datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc),
+            limit=1000,
+        ),
+        f"/v1/campaigns/{CID}/recipients",
+        query={"status": "opened", "updated_since": "2026-12-01T09:00:00Z", "limit": "1000"},
+    ),
+    "get_campaign_recipient": Case(
+        lambda c: c.campaigns.recipients.get(CID, RID),
+        f"/v1/campaigns/{CID}/recipients/{RID}",
     ),
     "get_stats": Case(
         lambda c: c.stats.get(period="7d", kind="transactional"),

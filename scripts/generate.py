@@ -54,8 +54,12 @@ _SKIPPED = frozenset(
         "MessagePage",
         "ContactPage",
         "CampaignPage",
+        "CampaignSendRequest",
+        "CampaignRecipientPage",
     }
 )
+
+_CONSTRAINTS = frozenset({"minLength", "maxLength", "pattern"})
 
 
 def _enums(schemas: dict[str, Any]) -> dict[str, list[str]]:
@@ -68,13 +72,22 @@ def _prepare(node: Any, enums: dict[str, list[str]]) -> Any:
     - un champ énuméré devient `Union[Literal[...], str]` : une valeur ajoutée plus tard par l'API
       ne fait pas échouer la lecture des réponses d'une version plus ancienne du SDK ;
     - `format: email` est retiré : le SDK ne valide pas les adresses (l'API le fait) et n'impose
-      pas la dépendance `email-validator`.
+      pas la dépendance `email-validator` ;
+    - une chaîne facultative à contraintes (`anyOf: [{type: string, maxLength…}, {type: null}]`)
+      devient `type: [string, null]` : sinon le générateur en fait un `RootModel` (`CustomId`), et
+      le champ se lit comme un objet au lieu d'une chaîne.
     """
     if isinstance(node, dict):
         ref = node.get("$ref", "")
         if ref.startswith(_REF) and ref[len(_REF) :] in enums:
             values = enums[ref[len(_REF) :]]
             return {"anyOf": [{"type": "string", "enum": values}, {"type": "string"}]}
+        branches = node.get("anyOf", [])
+        if len(branches) == 2 and {"type": "null"} in branches:
+            value = next(b for b in branches if b != {"type": "null"})
+            if value.get("type") == "string" and _CONSTRAINTS & value.keys():
+                rest = {k: v for k, v in node.items() if k != "anyOf"}
+                node = {**value, **rest, "type": ["string", "null"]}
         if node.get("format") == "email":
             node = {k: v for k, v in node.items() if k != "format"}
         return {k: _prepare(v, enums) for k, v in node.items()}
