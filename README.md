@@ -12,6 +12,8 @@ Python 3.9 ou plus récent.
 
 ```bash
 pip install sendeo
+# ou, dans un projet géré par uv
+uv add sendeo
 ```
 
 ## Démarrage
