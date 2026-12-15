@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+README : installation avec uv (`uv add sendeo`). Aucun changement du code.
+
 ## 0.1.0
 
 Première version : toutes les opérations de l'API `/v1` (emails transactionnels, validation
